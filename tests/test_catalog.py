@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import build
-from refresh_access import addresses
+from site_builder import page, settings
 
 
 class CatalogTests(unittest.TestCase):
@@ -36,10 +36,18 @@ class CatalogTests(unittest.TestCase):
                        "private/research", "blob.core.windows.net", "sig="]:
             self.assertNotIn(marker, page, marker)
 
-    def test_only_exact_addresses(self):
-        self.assertEqual(addresses("1.1.1.1", "2606:4700:4700::1111"),
-                         ["1.1.1.1/32", "2606:4700:4700::1111/128"])
-        for v4, v6 in [("127.0.0.1", "::1"), ("1.1.1.1", "2606:4700::/64"),
-                       ("1.1.1.1/24", "2606:4700::1")]:
+    def test_site(self):
+        raw = dict(clientId="11111111-1111-1111-1111-111111111111",
+                   tenantId="22222222-2222-2222-2222-222222222222",
+                   container="https://example.blob.core.windows.net/archive")
+        html = page(dict(raw, secret="do-not-embed"))
+        self.assertIn('"downloads":false', html)
+        self.assertIn('Sign in with Microsoft', html)
+        self.assertIn('id="entra"', html)
+        self.assertNotIn('do-not-embed', html)
+        self.assertNotIn('noindex', html)
+        for suffix in ["?sig=secret", "/extra", "#fragment", "/../web"]:
             with self.assertRaises(ValueError):
-                addresses(v4, v6)
+                settings(dict(raw, container=raw["container"] + suffix))
+        with self.assertRaises(ValueError):
+            settings(dict(raw, tenantId="common"))

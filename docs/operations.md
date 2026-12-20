@@ -1,39 +1,72 @@
 # Maintaining the archive
 
-## Build locally
+## Public catalog and restricted packages
 
-Use Python 3.11+ from the repository root. Run `python scripts/build.py` for a self-contained metadata page and five adjacent CSV exports in `dist/public/`. The template reads the JSON embedded at build time. There is no database or external JavaScript dependency.
+Anyone can browse the catalog at [apk.vshower.com](https://apk.vshower.com/). To download a package, choose **Sign in with Microsoft**, select a reader account, then open a release and choose **Download**. Allow popups for the site. When prompted, review the Azure Storage delegated permission. Tenant consent policies may require an administrator. The archive cannot grant access by itself.
 
-For an authorized private copy, supply your own files under `archive/<app>/<version>-<code>/` using the exact relative paths in the inventory. Keep split sets intact. Run `python scripts/build.py --private` to check file sizes and generate both `Archive.html` for offline use and `dist/private/index.html` for the server. The server build expects sibling `archive/` and `research/` paths. The builder does not copy binaries or verify local hashes. Check SHA-256 separately before trusting a local copy.
+The site checks one known file with HEAD after sign-in. Every GET is independently authorized by Azure Storage. Downloading a large bundle streams it to the selected file in browsers supporting the File System Access API. Other browsers buffer the file before saving. Use a desktop browser with sufficient memory. Keep the tab open until the transfer finishes.
 
-Keep the archive, generated output, private notes, credentials and deployment configuration out of Git. Serve only the intended output files. Serving the repository root exposes other local material.
+**Sign out** clears the app's session in that tab. Microsoft may remember the account for other apps. Sign-out does not delete downloaded files.
 
-## Configure private delivery
+## Reader administration
 
-1. Create a dedicated private Azure Blob container. Disable anonymous access. Use the Blob endpoint with HTTPS and certificate validation. Do not use the static website endpoint.
-2. On Azure Front Door Standard or Premium, create a dedicated endpoint and origin group. Enable the profile's system-assigned identity and grant **Storage Blob Data Reader** at the container scope. Configure [origin authentication](https://learn.microsoft.com/en-us/azure/frontdoor/origin-authentication-with-managed-identities) for Azure Storage with scope `https://storage.azure.com/.default`. The identity belongs to the profile. Restrict who can configure its other routes.
-3. Create a custom domain with managed TLS. Add the Azure-provided DNS validation TXT record and point its CNAME directly at the endpoint hostname.
-4. Before enabling the route, associate both the endpoint and custom domain on `/*` with a dedicated enabled WAF in Prevention mode. Use one enabled custom rule named `RestrictSocket` with action Block, variable SocketAddr, operator IPMatch and negation enabled. Supply only the two permitted public addresses with /32 and /128 prefixes. This checks the network peer. Anyone sharing an allowed egress address can access the site.
-5. Link only the custom domain to the route. Disable the default domain link and caching. Redirect HTTP to HTTPS and forward over HTTPS. Set the origin path to the container prefixed by a slash. Overwrite the request header `x-ms-version` with `2023-11-03`. Rewrite only the root to `/index.html`. Set response headers for private no-store caching, nosniff, frame denial and no referrer.
-6. Test the root, CSVs and a byte range of a known package on both allowed networks. Confirm a separate source address gets HTTP 403. Confirm anonymous Blob and default endpoint requests cannot fetch the same package. Repeat after policy or routing changes.
+Use a Microsoft Entra security group with **Storage Blob Data Reader** assigned at the package container scope. Add or remove members in Entra. Only add guest identities if they are intended readers. Check other direct, inherited and group-based data roles when revoking access. Changes can take time to propagate. Sign out of the site and back in to refresh group claims.
 
-## Publish changes
+The app is single-tenant and uses MSAL Browser with authorization code and PKCE. Its delegated Azure Storage permission is `user_impersonation`. This permission can act with the signed-in user's existing Storage rights. Keep reader privileges narrow and protect writes to the website as carefully as production code. The website sends tokens only to the configured HTTPS Blob origin. No client secret, account key, SAS or application data role is needed. A tenant-wide admin consent grant is not part of the deployment.
 
-Install Azure CLI, sign in with `az login` and obtain time-limited **Storage Blob Data Contributor** at the container scope. Substitute your own values.
+## Build modes
 
-```sh
-python -m pip install azure-identity azure-storage-blob requests
-python scripts/publish.py --subscription SUBSCRIPTION_ID --account ACCOUNT --container CONTAINER --upload-missing
+- For offline research, run `python scripts/build.py` with Python 3.11+. Open `dist/public/index.html`. Keep the research folder beside it.
+- For an authorized local collection, provide the binaries at the inventory paths and run `python scripts/build.py --private`. Open `Archive.html` in the repository root. The size check does not replace SHA-256 verification. Never serve the repository root or deploy this private build to the public site.
+- For the hosted site use the steps below. The hosted build adds sign-in to the metadata catalog. All files under the web origin must be suitable for public disclosure.
+
+## Reproduce the Azure deployment
+
+1. Create two private Blob containers in the same storage account. If the package container is named `archive`, the web container must be `archive-web`. Keep anonymous blob reads disabled for both. Ensure the Blob service is reachable from readers' networks.
+2. Assign the [container-scoped data role](https://learn.microsoft.com/en-us/azure/storage/blobs/assign-azure-role-data-access) to the reader group. Give the Front Door profile identity **Storage Blob Data Reader** exclusively on the web container for this site. Verify it has no access to packages, including via inherited roles.
+3. Use a dedicated Front Door Standard endpoint, domain, route and origin group. Configure managed TLS, a direct CNAME and validation TXT. Set the Blob service hostname for origin and host header, require certificate validation and HTTPS, and use [managed identity origin authentication](https://learn.microsoft.com/en-us/azure/frontdoor/origin-authentication-with-managed-identities) with scope `https://storage.azure.com/.default`. Route `/*` to the web container path only. Disable the default hostname link and caching. Redirect HTTP to HTTPS, overwrite the origin request header `x-ms-version` with `2023-11-03` and rewrite only the root to `/index.html`. Use no-store, nosniff, no-referrer and SAMEORIGIN framing. The sign-in bridge needs same-origin framing.
+4. Register an Entra single-tenant SPA with the exact HTTPS redirect URI ending in `/redirect.html` and the site root as the return URL. Add the delegated Azure Storage permission above. The [MSAL bridge](https://learn.microsoft.com/en-us/entra/msal/javascript/browser/redirect-bridge) must load directly without rewriting to the homepage.
+5. In Blob service CORS, allow the exact HTTPS site origin, GET, HEAD and OPTIONS, headers `authorization,x-ms-version,x-ms-date,range,if-match` and exposed headers `content-length,content-range,etag,x-ms-error-code`. Preserve any existing rules. CORS is service-wide. [Azure Storage](https://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory) enforces access independently.
+6. When migrating from a private website, keep the network restriction until the new route serves the catalog, Front Door has lost package access and a known package returns 404 through the site. Remove only the obsolete site restriction. Recheck from a previously blocked address.
+
+## Publish a site update
+
+Install Node.js 22 or newer, Python 3.11+ and Azure CLI. Create an ignored local JSON file such as `private/site.json` using the SPA's public identifiers and the private package container URL. All three values are embedded in the page.
+
+```json
+{
+  "clientId": "YOUR-APPLICATION-UUID",
+  "tenantId": "YOUR-DIRECTORY-UUID",
+  "container": "https://ACCOUNT.blob.core.windows.net/archive"
+}
 ```
 
-The uploader checks the container is private. New package uploads require matching local SHA-256. Existing packages are checked by size and stored SHA-256 metadata, without downloading them again. A mismatch stops publication. The tool never replaces or deletes existing packages. It overwrites the five CSVs and then the HTML, verifying each by reading back its bytes. Omit `--upload-missing` for UI-only updates. Remove temporary write permissions after verification. Budget for storage, Front Door, WAF and traffic.
-
-## Refresh the address pair
-
-Temporary IPv6 addresses, VPNs and ISP changes can interrupt access. Determine both current public addresses on the intended connection and verify them independently. An Azure operator with policy read and write access can run the following preview even when the archive itself is unreachable.
+Run from the project root. A build alone requires no cloud credentials.
 
 ```sh
-python scripts/refresh_access.py --subscription SUBSCRIPTION_ID --group RESOURCE_GROUP --policy POLICY_NAME --ipv4 IPV4 --ipv6 IPV6
+npm --prefix web ci --ignore-scripts
+python -m unittest discover -s tests
+node --test tests/auth.test.cjs
+python scripts/site_builder.py private/site.json
 ```
 
-Review the target policy and addresses. Add `--apply` to replace both host entries. Avoid concurrent edits. Wait for propagation and repeat the access checks. Keep addresses out of source control and shared logs. No background process changes the allowlist.
+To publish, use temporary **Storage Blob Data Contributor** on the web container only. Sign in with `az login`. Review the site config before writing.
+
+```sh
+python -m pip install azure-identity azure-storage-blob
+python scripts/site_builder.py private/site.json --subscription SUBSCRIPTION_ID --publish
+```
+
+The tool builds the scripts locally, uploads the five research tables, sign-in bridge, authentication script and homepage, and compares all nine blobs byte-for-byte. It refuses unexpected files and anonymous containers. Remove temporary write access after verification.
+
+For **package maintenance only**, obtain write access separately on the package container. The following command adds missing packages with matching local SHA-256, checks sizes and stored SHA-256 metadata, and never replaces existing packages. Omit the final flag for read-only checks.
+
+```sh
+python scripts/publish.py --subscription SUBSCRIPTION_ID --account ACCOUNT --container archive --upload-missing
+```
+
+## Acceptance checks
+
+- An anonymous visitor can view the catalog, bridge and CSV exports. A package path on the website returns 404. The anonymous private blob request fails.
+- A reader can sign in and download bytes matching the inventory. A tenant account lacking a data role cannot read them.
+- Test logout, account switching and permission removal. Use a fresh browser session after RBAC propagation. Never share access tokens, browser storage or private backup URLs in issue reports.

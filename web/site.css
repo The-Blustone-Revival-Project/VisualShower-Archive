@@ -84,3 +84,14 @@ h2{font-size:26px;letter-spacing:-.03em;line-height:1.25;margin:10px 0;overflow-
  .entry{gap:8px}.mark{display:grid;width:32px;height:32px;font-size:12px}
  small{font-size:11px}.open{padding:7px 9px}dialog{padding:18px}
 }
+#identity{background:#edf6ff;color:#0b477b;padding:8px 14px;border-radius:8px;font-size:14px}
+#identity:hover{background:white}
+nav:has(#identity){gap:18px;height:auto;min-height:68px;flex-wrap:wrap;padding:12px 0}
+nav:has(#identity) .brand{margin-right:auto}
+#access-state{margin:16px 0 0;color:var(--muted);font-size:14px}
+button:disabled{opacity:.65;cursor:wait}
+@media(max-width:580px){
+ nav:has(#identity){gap:10px}
+ nav:has(#identity) .brand{width:100%}
+ #identity{font-size:13px;margin-left:auto}
+}

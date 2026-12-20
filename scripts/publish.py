@@ -1,31 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Publish the private site to an existing non-public Azure blob container."""
+"""Verify or add packages in the private archive container. Never publish the website here."""
 import argparse
 import csv
 import hashlib
 import re
-from pathlib import Path
 
-from build import ROOT, REPORTS, build
-
-
-def publish_site(container):
-    if container.get_container_properties().public_access:
-        raise RuntimeError("Container allows public access")
-    from azure.storage.blob import ContentSettings
-    build(private=True)
-    folder = ROOT / "dist/private"
-    for key in [*("research/" + f for f in REPORTS), "index.html"]:
-        data = (folder / key).read_bytes()
-        media = "text/html" if key == "index.html" else "text/csv"
-        settings = ContentSettings(content_type=media + "; charset=utf-8",
-                                   cache_control="private, no-store",
-                                   content_disposition="inline" if media == "text/html" else "attachment")
-        container.upload_blob(key, data, overwrite=True, validate_content=True,
-                              content_settings=settings)
-        if container.download_blob(key).readall() != data:
-            raise RuntimeError(f"Remote copy differs for {key}")
-        print("Published", key)
+from build import ROOT, records
 
 
 def sync_files(container, upload):
@@ -80,6 +60,7 @@ if __name__ == "__main__":
     from azure.storage.blob import ContainerClient
     client = ContainerClient(f"https://{args.account}.blob.core.windows.net",
                              args.container, credential=AzureCliCredential(subscription=args.subscription))
-    build(private=True)
+    if args.container.endswith("-web"):
+        parser.error("Refusing to upload packages to a website container")
+    records(private=True)
     sync_files(client, args.upload_missing)
-    publish_site(client)

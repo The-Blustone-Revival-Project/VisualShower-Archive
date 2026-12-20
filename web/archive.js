@@ -38,7 +38,13 @@ function describe(row) {
   return group[0]?.format || 'APK';
 }
 
+let selectedRow;
+document.addEventListener('accesschange', () => {
+  if ($('detail').open) showDetails(selectedRow);
+});
+
 function showDetails(row) {
+  selectedRow = row;
   const body = $('content');
   body.replaceChildren();
   el(body,'span',row.evidence,'tag');
@@ -49,12 +55,25 @@ function showDetails(row) {
     const group = members(row);
     if (describe(row) === 'XAPK') el(body,'p','Keep the full XAPK for its resources and configuration splits. The extracted base is for inspection.');
     if (describe(row) === 'Split APKs') el(body,'p','Preserve all six files together. This backup includes ARMv7, mdpi, English, Spanish and game resources.');
-    if (!downloads) el(body,'p','This public catalog contains metadata only. Archive binaries are stored separately.');
+    const access = window.archiveAccess;
+    if (access) {
+      el(body,'p',access.notice);
+      if (!access.allowed) {
+        const sign = el(body,'button',access.signedIn ? 'Sign out' : 'Sign in with Microsoft','open');
+        sign.onclick = access.signedIn ? access.signOut : access.signIn;
+      }
+    } else if (!downloads) {
+      el(body,'p',$('entra') ? 'Microsoft sign-in is loading. If it remains unavailable, reload the page.' :
+        'This public catalog contains metadata only. Archive binaries are stored separately.');
+    }
     for (const file of group) {
       const asset = el(body,'div','','asset');
       const line = el(asset,'div','','action');
       el(line,'b',file.format + ' · ' + bytes(file.size));
-      if (downloads) {
+      if (access?.allowed) {
+        const control = el(line,'button','Download ↓','open');
+        control.onclick = () => access.download(file,control);
+      } else if (downloads) {
         const link = el(line,'a','Download ↓');
         link.href = file.path;
         link.download = file.path.split('/').pop();

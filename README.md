@@ -6,6 +6,8 @@ The public build works offline and contains metadata only. The project keeps the
 
 ## Browse the catalog
 
+[Open the live catalog](https://apk.vshower.com/). Anyone can browse the research. Designated readers can sign in with Microsoft for direct Azure Storage downloads. The downloadable offline catalog works without sign-in.
+
 Use Python 3.11 or newer. No packages or server are needed for the public build.
 
 ```sh
@@ -33,8 +35,8 @@ The 76 distinct package and version-code pairs occupy 87 files totaling 27,399,2
 - [Research guide](docs/research.md) explains sources, evidence quality, gaps and how to verify a copy.
 - [File inventory](research/files.csv) and [signature records](research/signatures.csv) distinguish file identity from signer identity.
 - [Timeline](research/timeline.csv), [publisher titles](research/titles.csv) and [unavailable listings](research/listings.csv) document leads.
-- [Web source](web/) contains the HTML template, CSS and JavaScript. [Build tools](scripts/) assemble the catalog and support private deployments.
-- [Operations guide](docs/operations.md) covers local archives, Azure publishing and address changes.
+- [Web source](web/) contains the HTML template, CSS and JavaScript. [Build tools](scripts/) assemble the catalog and support authenticated downloads.
+- [Operations guide](docs/operations.md) covers local archives, Azure publishing and reader access.
 
 For corrections, include the package ID, version evidence and a public source where possible. Keep binaries, personal information, private links and credentials out of issues and patches.
 
