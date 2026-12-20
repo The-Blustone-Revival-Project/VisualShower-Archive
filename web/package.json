@@ -1,9 +1,15 @@
 {
   "name": "visualshower-archive",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "GPL-3.0-only",
-  "dependencies": { "@azure/msal-browser": "5.32.0" },
-  "devDependencies": { "esbuild": "0.28.2" },
-  "scripts": { "bundle": "esbuild auth.js bridge.js --bundle --minify --legal-comments=inline --outdir=../dist/site" }
+  "dependencies": {
+    "@azure/msal-browser": "5.32.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "scripts": {
+    "bundle": "esbuild auth.js bridge.js --bundle --minify --legal-comments=inline --outdir=../dist/site"
+  }
 }

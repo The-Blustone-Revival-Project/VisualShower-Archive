@@ -20,7 +20,12 @@ async function browser(tenantId = 'tenant', status = 200) {
   };
   class Client {
     async initialize() {}
-    async loginPopup() {return {account:{tenantId}};}
+    async loginPopup(options) {
+      if (state.interrupted && !options.overrideInteractionInProgress) {
+        throw {errorCode:'interaction_in_progress'};
+      }
+      return {account:{tenantId}};
+    }
     setActiveAccount(account) {this.account=account;}
     getActiveAccount() {return this.account;}
     async acquireTokenSilent() {return {accessToken:'mock-token'};}
@@ -56,6 +61,14 @@ test('public browsing makes no Blob requests, readers can save, logout clears ac
   await access.signOut();
   assert.equal(access.allowed,false);
   assert.equal(access.signedIn,false);
+});
+
+test('a reader can retry after a reload stranded a popup',async () => {
+  const {state,access} = await browser();
+  state.interrupted = true;
+  await access.signIn();
+  assert.equal(access.allowed,true);
+  assert.equal(state.requests.length,1);
 });
 
 test('foreign tenant and missing data role cannot unlock downloads',async () => {

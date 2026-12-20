@@ -62,7 +62,8 @@ function report(error) {
   } else if (error.errorCode === 'user_cancelled') {
     update('Sign-in canceled. The research catalog is available to everyone.');
   } else {
-    update('Access check failed. Allow Microsoft sign-in popups and try again. The catalog remains available.');
+    const code = /^[a-z_]{3,70}$/.test(error.errorCode) ? ' (' + error.errorCode + ')' : '';
+    update('Access check failed' + code + '. Allow Microsoft sign-in popups and try again. The catalog remains available.');
   }
 }
 
@@ -70,7 +71,15 @@ async function signIn() {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    const result = await client.loginPopup({scopes, prompt: 'select_account'});
+    let result;
+    try {
+      result = await client.loginPopup({scopes, prompt: 'select_account'});
+    } catch (error) {
+      // A reload can strand an old popup. The disabled button prevents a second
+      // concurrent login in this document. Only replace a stale interaction.
+      if (error.errorCode !== 'interaction_in_progress') throw error;
+      result = await client.loginPopup({scopes, overrideInteractionInProgress: true});
+    }
     client.setActiveAccount(result.account);
     await checkReader();
   } catch (error) { report(error); }
